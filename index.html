@@ -482,19 +482,29 @@ function plCard(pl) {
   if (full) {
     rows = pl.map((x) => ({ name: x.name, sum: x.sum, pct: x.pct, kind: x.kind, sub: x.kind === 'sub' }));
   } else {
-    const other = ['Услуги', 'Прочие постоянные', 'ГСМ', 'Хозтовары и упаковка', 'Банковские комиссии', 'Прочие расходы'].map(get);
-    rows = [
-      Object.assign({ name: 'NETTO (после комиссий)', kind: 'total' }, get('NETTO')),
-      Object.assign({ name: 'Продукты и поставщики' }, get('Продукты и поставщики')),
-      Object.assign({ name: 'Закупка в магазине' }, get('Закупка в магазине')),
-      Object.assign({ name: 'Зарплата' }, get('Зарплата (начислено)')),
-      Object.assign({ name: 'Налоги' }, get('Налоги')),
-      Object.assign({ name: 'Аренда и коммуналка' }, get('Аренда и коммуналка')),
-      { name: 'Прочие расходы', sum: other.reduce((a, x) => a + x.sum, 0), pct: other.reduce((a, x) => a + x.pct, 0) },
-      Object.assign({ name: 'Операционная прибыль', kind: 'total' }, get('Операционная прибыль')),
-      Object.assign({ name: 'Оборудование и ремонт' }, get('Оборудование и ремонт')),
-      Object.assign({ name: 'Чистая прибыль', kind: 'total', pos: true }, get('Чистая прибыль'))
+    // Краткий вид собирается из строк листа «Дашборд»; «Прочие расходы» — остаток,
+    // чтобы строки всегда сходились с операционной прибылью таблицы.
+    const pick = (names) => { for (const n of names) { const x = pl.find((y) => y.name === n); if (x) return x; } return { sum: 0, pct: 0 }; };
+    const L = (name, names, extra) => Object.assign({ name }, pick(names), extra || {});
+    const gross = pick(['Выручка GROSS']);
+    const lines = [
+      L('Поставщики продуктов', ['Поставщики продуктов', 'Продукты и поставщики']),
+      L('Закупка в магазине', ['Закупка в магазине']),
+      L('Зарплата (начислено)', ['Зарплата (начислено)', 'Зарплата']),
+      L('Налоги', ['Налоги']),
+      L('Аренда и коммуналка', ['Аренда и коммуналка']),
+      L('Услуги и ККТ', ['Услуги и ККТ', 'Услуги']),
+      L('Упаковка', ['Упаковка', 'Хозтовары и упаковка'])
     ];
+    const netto = pick(['NETTO']), op = pick(['Операционная прибыль']);
+    const otherSum = op.sum - netto.sum - lines.reduce((a, x) => a + x.sum, 0);
+    const otherPct = gross.sum ? otherSum / gross.sum : 0;
+    rows = [Object.assign({ name: 'NETTO (после комиссий)', kind: 'total' }, netto)].concat(lines, [
+      { name: 'Прочие расходы', sum: Math.round(otherSum), pct: otherPct },
+      Object.assign({ name: 'Операционная прибыль', kind: 'total' }, op),
+      L('Оборудование и ремонт', ['Оборудование и ремонт']),
+      Object.assign({ name: 'Чистая прибыль', kind: 'total', pos: true }, pick(['Чистая прибыль']))
+    ]);
   }
   return '<div class="card" style="gap:4px"><div style="display:flex;justify-content:space-between;align-items:baseline;padding-bottom:6px"><h2>Отчёт о прибыли</h2><button data-act="plFull" style="all:unset;cursor:pointer;font-size:13px;font-weight:700;color:var(--link)">' + (full ? 'Кратко' : 'Подробно') + '</button></div>' +
     rows.map((x) => {
@@ -540,7 +550,7 @@ function cooperBox(day) {
 
 /* ── Расходы ── */
 const SRC = { bot: ['чек из бота', '#E6F4EF', '#0B6B53'], auto: ['авто', '#FFF4C2', '#6B5200'], app: ['из приложения', '#E8F0FE', '#1D4ED8'], hand: ['вручную', '#EEF0F3', '#4B5260'] };
-const CAT_PAL = { 'Закупка в магазине': ['#E8F0FE', '#1D4ED8'], 'Продукты и поставщики': ['#FDEBE7', '#B42E17'], 'Продвижение Яндекс': ['#FFF4C2', '#6B5200'], 'Удержания Яндекс': ['#FFF4C2', '#6B5200'], 'ГСМ': ['#E6F4EF', '#0B6B53'] };
+const CAT_PAL = { 'Закупка в магазине': ['#E8F0FE', '#1D4ED8'], 'Поставщики продуктов': ['#FDEBE7', '#B42E17'], 'Продукты и поставщики': ['#FDEBE7', '#B42E17'], 'Продвижение Яндекс': ['#FFF4C2', '#6B5200'], 'Удержания Яндекс': ['#FFF4C2', '#6B5200'], 'ГСМ': ['#E6F4EF', '#0B6B53'] };
 function vExpenses() {
   const d = S.data, e = d.expenses, u = d.user;
   const gross = d.revenue ? d.revenue.totals.gross : 0;

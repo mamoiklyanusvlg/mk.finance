@@ -22,7 +22,7 @@ const APP_SETUP = {
 };
 
 const APP = {
-  VERSION: 3, // растёт при каждом обновлении этого файла; приложение по нему понимает, что код в Apps Script свежий
+  VERSION: 4, // растёт при каждом обновлении этого файла; приложение по нему понимает, что код в Apps Script свежий
   SESSION_DAYS: 60,
   // Сотрудник может отмечать свою смену за сегодня и столько дней назад
   EMPLOYEE_SHIFT_DAYS_BACK: 1,
@@ -279,9 +279,25 @@ function appDicts_(m) {
     categories: list('Категории расходов', ['Способы оплаты']),
     payments: list('Способы оплаты', ['Сотрудники']),
     employees: list('Сотрудники', ['Ставки']),
-    fixedGroups: ['Налоги', 'Аренда и коммуналка', 'Услуги', 'Прочее'],
+    fixedGroups: appFixedGroups_(m),
     corrections: Object.keys(APP_CORRECTIONS).map((id) => ({ id, name: APP_CORRECTIONS[id].name }))
   };
+}
+
+/** Группы постоянных расходов — из сводки на листе «Постоянные» (колонка H, до «Итого»). */
+function appFixedGroups_(m) {
+  const fallback = ['Налоги', 'Аренда и коммуналка', 'Услуги', 'Расходы на ККТ', 'Прочее'];
+  const sh = m.ss.getSheetByName('Постоянные');
+  if (!sh) return fallback;
+  const out = [];
+  const vals = sh.getRange(3, 8, 20, 1).getValues();
+  for (let i = 0; i < vals.length; i++) {
+    const v = String(vals[i][0]).trim();
+    if (!v || v === 'Итого') break;
+    out.push(v);
+  }
+  if (out.indexOf('Прочее') < 0) out.push('Прочее');
+  return out.length > 1 ? out : fallback;
 }
 
 /* ───────────── Общие помощники ───────────── */
@@ -657,7 +673,9 @@ function appFixed_(user, m) {
       sum, payment: String(r[4]).trim(), comment: String(r[5]), paid: sum > 0
     });
   });
-  const groups = appDicts_(m).fixedGroups.map((name) => {
+  const names = appFixedGroups_(m);
+  items.forEach((x) => { if (names.indexOf(x.group) < 0) names.push(x.group); });
+  const groups = names.map((name) => {
     const list = items.filter((x) => x.group === name);
     return { name, total: list.reduce((a, x) => a + x.sum, 0), items: list };
   });
